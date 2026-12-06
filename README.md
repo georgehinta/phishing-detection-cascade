@@ -1,150 +1,61 @@
-# Confidence-Gated Feature Acquisition for Machine-Learning Phishing Detection
+# Phishing Detection Cascade
 
-## Overview
-This project evaluates machine-learning classifiers for phishing-website detection using the Web Page Phishing Detection dataset released by Hannousse and Yahiouche. The included code trains and evaluates:
+Detects phishing websites from 87 features, and only looks at the expensive features when the cheap ones aren't enough to decide. This was Assignment 2 for CMPT 479 (AI in Security) at SFU in summer 2026.
 
-- A Decision Tree classifier.
-- A linear Support Vector Machine classifier.
-- A reproduced Random Forest baseline implemented with scikit-learn.
-- A heterogeneous stacked ensemble.
-- A confidence-gated feature-acquisition cascade that uses URL, URL+content, and all-feature stages.
+![How many test pages each stage of the cascade decided](docs/img/cascade_stage_usage.png)
 
-The Random Forest is a comparable scikit-learn reproduction of the benchmark idea rather than an exact reconstruction of every implementation detail from the original paper.
+## Results
 
-## Quick Start
-Create and activate a virtual environment, then install the dependencies:
+Tested on 2,286 held-out pages (half phishing, half legitimate) from the Web Page Phishing Detection dataset by Hannousse and Yahiouche.
 
-Windows PowerShell:
+| Model | Accuracy | Phishing recall | False positive rate |
+|---|---|---|---|
+| Decision tree | 93.39% | 93.96% | 7.17% |
+| Linear SVM | 93.70% | 93.44% | 6.04% |
+| Random forest (reproduced from the paper) | 96.19% | 96.68% | 4.29% |
+| Stacked ensemble | 96.54% | 97.11% | 4.02% |
+| Confidence-gated cascade | 96.02% | 96.06% | 4.02% |
 
-```powershell
+- The cascade decided 90.9% of the test pages without the external features (things like domain age and page rank), which are the slowest to get for a live site. It made 4 more mistakes than the random forest out of 2,286.
+- My random forest got 96.19% accuracy, and the original paper reports 96.61%. The paper used Weka with 10-fold cross-validation and I used scikit-learn with one fixed split, so it's a close reproduction and not an exact copy.
+- External features were the strongest group on their own, and using all 87 features was best for every model.
+
+## What I did
+
+This was a solo project. I reproduced the paper's random forest as a baseline, added the other models to compare against it, and built the cascade. The report is in `report/`.
+
+## How it works
+
+The dataset has 11,430 pages, each with 56 URL features, 24 page content features and 7 external features. Every page already has all of its features extracted, so the cascade measures which features it *would* have needed on a live site.
+
+1. **Stage 1:** logistic regression on the URL features alone. You don't even need to load the page for these.
+2. **Stage 2:** gradient boosting on URL and content features, for the pages Stage 1 wasn't sure about.
+3. **Stage 3:** random forest on all 87 features, for whatever is left.
+
+A stage passes a page on when its confidence, max(p, 1 − p), is below that stage's threshold. I picked the thresholds on a validation split of the training data only, trying 0.70 to 0.95 for both stages. The search kept the pair that sent the fewest pages to Stage 3 while phishing recall and macro F1 stayed within one percentage point of the full model. It picked 0.95 for Stage 1 and 0.80 for Stage 2. On the test set Stage 1 decided 792 pages, Stage 2 decided 1,285 and Stage 3 got the last 209.
+
+![Confusion matrix for the cascade on the test set](docs/img/cascade_confusion_matrix.png)
+
+## Run it
+
+```bash
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-macOS/Linux:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-Download the dataset from the official Mendeley Data page and place it at:
-
-```text
-data/raw/dataset_B_05_2020.csv
-```
-
-Run the full experiment pipeline:
-
-```bash
 python run_all.py
 ```
 
-## Dataset
-Dataset: Web Page Phishing Detection
+First download `dataset_B_05_2020.csv` (3.7 MB) from [Mendeley Data](https://data.mendeley.com/datasets/c2gw7fy2j4/3) into `data/raw/` (see [data/README.md](data/README.md)). The full run took about 80 seconds on my PC and writes its tables, saved models and charts to `results/`. The split uses a fixed seed (42), so you should get the same numbers as above.
 
-Authors: Abdelhakim Hannousse and Salima Yahiouche
+## What broke and what I'd do next
 
-Repository: Mendeley Data
+- Against the random forest, the cascade had three fewer false alarms but missed seven more phishing pages. A missed phishing page usually costs more than a false alarm, so next I'd let the threshold be stricter for pages that look legitimate than for pages that look like phishing.
+- The savings are simulated. The cascade shows which features it skipped, not how many seconds that would save on a real site.
+- `predict_time_seconds` in `results/metrics.csv` makes the cascade look much slower than the random forest (about 16 s against 0.08 s). That timer also covers the routing log, which runs the models one page at a time, so it isn't a fair speed comparison.
+- It's one fixed train/test split on data from 2020, so it doesn't say much about phishing sites made since then.
 
-Version: 3
+---
 
-DOI: 10.17632/c2gw7fy2j4.3
+Python · scikit-learn · pandas · matplotlib · CMPT 479, Summer 2026 · Data: [Hannousse and Yahiouche, Web Page Phishing Detection (Mendeley Data, v3)](https://data.mendeley.com/datasets/c2gw7fy2j4/3)
 
-Official page: https://data.mendeley.com/datasets/c2gw7fy2j4/3
-
-Required file: dataset_B_05_2020.csv
-
-The dataset is not included in this submission because of its size and must be downloaded separately. The code will stop with a helpful error if the dataset is missing.
-
-## Project Structure
-
-```text
-cmpt479_assignment2_submission/
-├── README.md
-├── requirements.txt
-├── .gitignore
-├── run_all.py
-├── src/
-│   ├── config.py
-│   ├── load_data.py
-│   ├── preprocess.py
-│   ├── feature_groups.py
-│   ├── models.py
-│   ├── cascade.py
-│   ├── train_models.py
-│   ├── evaluate_models.py
-│   ├── feature_group_experiments.py
-│   ├── plot_results.py
-│   └── run_all.py
-├── data/
-│   ├── raw/
-│   │   └── .gitkeep
-│   └── processed/
-│       └── .gitkeep
-├── results/
-│   └── .gitkeep
-└── report/
-    └── .gitkeep
-```
-
-Key files:
-
-- run_all.py: Main pipeline entry point.
-- src/config.py: Shared project paths and constants.
-- src/load_data.py: Dataset loading and validation.
-- src/preprocess.py: Train/test split generation.
-- src/feature_groups.py: Feature-group definitions.
-- src/models.py: Classifier factory definitions.
-- src/cascade.py: Confidence-gated cascade implementation.
-- src/train_models.py: Model training and model serialization.
-- src/evaluate_models.py: Metric and confusion-matrix generation.
-- src/feature_group_experiments.py: URL/content/external feature-group experiments.
-- src/plot_results.py: Result plots.
-
-## Running the Experiments
-The complete workflow is run with:
-
-```bash
-python run_all.py
-```
-
-Individual stages can also be run directly:
-
-```bash
-python src/preprocess.py
-python src/train_models.py
-python src/evaluate_models.py
-python src/feature_group_experiments.py
-python src/plot_results.py
-```
-
-## Generated Outputs
-Running the pipeline creates the following outputs under results/ and report/figures/:
-
-- metrics.csv
-- predictions.csv
-- training_times.csv
-- feature_group_metrics.csv
-- cascade_threshold_search.csv
-- cascade_threshold_selection.csv
-- cascade_routing.csv
-- cascade_stage_summary.csv
-- confusion_matrices/
-- feature_importance/
-- models/
-- figures/
-
-These outputs are recreated as needed and are not shipped with the submission.
-
-## Reproducibility Notes
-The project uses:
-
-- A fixed random seed of 42.
-- A stratified train/test split.
-- Internal validation logic for cascade threshold selection.
-- The same source code paths in the submission folder as the original project.
+How AI was used: ChatGPT and GitHub Copilot helped me understand the paper and helped with the code and the report writing. The report ends with an AI acknowledgment that lists example prompts.
