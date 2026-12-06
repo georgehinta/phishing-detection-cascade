@@ -22,7 +22,7 @@ Tested on 2,286 held-out pages (half phishing, half legitimate) from the Web Pag
 
 ## What I did
 
-This was a solo project. I reproduced the paper's random forest as a baseline, added the other models to compare against it, and built the cascade. The report is in `report/`.
+This was a solo project. I reproduced the paper's random forest as a baseline, added the other models to compare against it, and built the cascade. The cascade was my idea, and AI helped me expand it. The report is in `report/`.
 
 ## How it works
 
@@ -59,3 +59,5 @@ First download `dataset_B_05_2020.csv` (3.7 MB) from [Mendeley Data](https://dat
 Python · scikit-learn · pandas · matplotlib · CMPT 479, Summer 2026 · Data: [Hannousse and Yahiouche, Web Page Phishing Detection (Mendeley Data, v3)](https://data.mendeley.com/datasets/c2gw7fy2j4/3)
 
 How AI was used: ChatGPT and GitHub Copilot helped me understand the paper and helped with the code and the report writing. The report ends with an AI acknowledgment that lists example prompts.
+
+MIT License, see [LICENSE](LICENSE).
